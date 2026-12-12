@@ -174,6 +174,34 @@ describe Protocol::Rack::Input do
 		end
 	end
 	
+	with "body that fails to read" do
+		# e.g. the client closed the connection before sending the entire body:
+		let(:error) {EOFError.new("connection closed before expected length was read!")}
+		let(:body) do
+			failure = error
+			
+			Class.new(Protocol::HTTP::Body::Readable) do
+				define_method(:read) {raise failure}
+			end.new
+		end
+		
+		it "closes the body with the error" do
+			expect(body).to receive(:close).with(error)
+			
+			expect{input.read}.to raise_exception(EOFError)
+			
+			expect(input).to be(:closed?)
+		end
+		
+		it "closes the body when reading partial input" do
+			expect(body).to receive(:close).with(error)
+			
+			expect{input.read(3)}.to raise_exception(EOFError)
+			
+			expect(input).to be(:closed?)
+		end
+	end
+	
 	with "no body" do
 		let(:input) {subject.new(nil)}
 		
