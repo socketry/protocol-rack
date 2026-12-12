@@ -88,8 +88,17 @@ module Protocol
 			
 			def sysread(size, buffer)
 				if @body
+					begin
+						chunk = @body.read
+					rescue => error
+						# The body can't be read to completion, so close it, otherwise the server will wait for it indefinitely:
+						self.close(error)
+						
+						raise
+					end
+					
 					# User's may forget to call #close...
-					if chunk = @body.read
+					if chunk
 						# If the user reads exactly the content length, we close the stream automatically:
 						# https://github.com/socketry/async-http/issues/183
 						if @body.empty?

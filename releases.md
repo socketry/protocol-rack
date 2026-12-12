@@ -1,5 +1,9 @@
 # Releases
 
+## Unreleased
+
+  - Close `rack.input` if reading the request body fails, e.g. because the client disconnected before sending the entire body or the read timed out. Previously, the server would wait indefinitely for the body to be closed, leaking the connection.
+
 ## v0.23.0
 
   - Respect the result of rewinding the underlying request body.
