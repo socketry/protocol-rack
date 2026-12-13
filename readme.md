@@ -23,7 +23,7 @@ Please see the [project releases](https://socketry.github.io/protocol-rack/relea
 
 ### v0.23.1
 
-  - Close `rack.input` if reading the request body fails, e.g. because the client disconnected before sending the entire body or the read timed out. Previously, the server would wait indefinitely for the body to be closed, leaking the connection.
+  - Fix failed `rack.input` reads leaving HTTP/1 connections open, allowing connection and memory exhaustion ([GHSA-rqf6-ghmm-r36j](https://github.com/socketry/protocol-rack/security/advisories/GHSA-rqf6-ghmm-r36j)).
   - Publish gems without RubyGems certificate signing, using Sigstore and GitHub provenance attestations instead.
 
 ### v0.23.0
