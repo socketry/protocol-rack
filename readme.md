@@ -21,6 +21,11 @@ Please see the [project documentation](https://socketry.github.io/protocol-rack/
 
 Please see the [project releases](https://socketry.github.io/protocol-rack/releases/index) for all releases.
 
+### v0.23.1
+
+  - Close `rack.input` if reading the request body fails, e.g. because the client disconnected before sending the entire body or the read timed out. Previously, the server would wait indefinitely for the body to be closed, leaking the connection.
+  - Publish gems without RubyGems certificate signing, using Sigstore and GitHub provenance attestations instead.
+
 ### v0.23.0
 
   - Respect the result of rewinding the underlying request body.
@@ -59,10 +64,6 @@ Please see the [project releases](https://socketry.github.io/protocol-rack/relea
 ### v0.17.0
 
   - Support `rack.response_finished` in Rack 2 if it's present in the environment.
-
-### v0.16.0
-
-  - Hijacked IO is no longer duped, as it's not retained by the original connection, and `SSLSocket` does not support duping.
 
 ## Contributing
 
