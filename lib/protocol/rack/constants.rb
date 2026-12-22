@@ -27,6 +27,15 @@ module Protocol
 			
 			HTTP_COOKIE = "HTTP_COOKIE"
 			
+			# The `HTTP_CONTENT_LENGTH` key, which must not be present in a Rack environment.
+			HTTP_CONTENT_LENGTH = "HTTP_CONTENT_LENGTH"
+			
+			# The `HTTP_CONTENT_TYPE` key, which must not be present in a Rack environment.
+			HTTP_CONTENT_TYPE = "HTTP_CONTENT_TYPE"
+			
+			# The `HTTP_TRANSFER_ENCODING` key.
+			HTTP_TRANSFER_ENCODING = "HTTP_TRANSFER_ENCODING"
+			
 			# Additional HTTP header constants.
 			HTTP_X_FORWARDED_PROTO = "HTTP_X_FORWARDED_PROTO"
 		end

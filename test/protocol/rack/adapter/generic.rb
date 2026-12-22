@@ -41,6 +41,56 @@ describe Protocol::Rack::Adapter::Generic do
 				expect(env).to be == {"HTTP_ACCEPT" => "text/html,application/json"}
 			end
 		end
+		
+		with "headers with underscores" do
+			let(:env) {Hash.new}
+			
+			it "ignores a header with underscores which collides with a header with dashes" do
+				adapter.unwrap_headers([["x-forwarded-for", "10.0.0.1"], ["x_forwarded_for", "127.0.0.1"]], env)
+				
+				expect(env).to be == {"HTTP_X_FORWARDED_FOR" => "10.0.0.1"}
+			end
+			
+			it "ignores a header with underscores which comes first" do
+				adapter.unwrap_headers([["x_forwarded_for", "127.0.0.1"], ["x-forwarded-for", "10.0.0.1"]], env)
+				
+				expect(env).to be == {"HTTP_X_FORWARDED_FOR" => "10.0.0.1"}
+			end
+			
+			it "uses a header with underscores which doesn't collide" do
+				adapter.unwrap_headers([["x_custom", "a"]], env)
+				
+				expect(env).to be == {"HTTP_X_CUSTOM" => "a"}
+			end
+			
+			it "combines repeated headers with the same name" do
+				adapter.unwrap_headers([["x_custom", "a"], ["x_custom", "b"]], env)
+				
+				expect(env).to be == {"HTTP_X_CUSTOM" => "a,b"}
+			end
+			
+			it "uses only the first of several differently spelled headers" do
+				adapter.unwrap_headers([["x_custom-name", "a"], ["x-custom_name", "b"]], env)
+				
+				expect(env).to be == {"HTTP_X_CUSTOM_NAME" => "a"}
+			end
+			
+			it "does not set HTTP_TRANSFER_ENCODING" do
+				adapter.unwrap_headers([["transfer_encoding", "chunked"]], env)
+				
+				expect(env).to be == {}
+			end
+		end
+		
+		with "content headers" do
+			let(:env) {Hash.new}
+			
+			it "never sets HTTP_CONTENT_LENGTH or HTTP_CONTENT_TYPE" do
+				adapter.unwrap_headers([["content-length", "5"], ["content_length", "999"], ["content-type", "text/plain"], ["content_type", "text/html"]], env)
+				
+				expect(env).to be == {}
+			end
+		end
 	end
 	
 	with "an exception" do

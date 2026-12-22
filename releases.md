@@ -1,5 +1,9 @@
 # Releases
 
+## Unreleased
+
+  - Ignore request headers whose names contain `_` when another header maps to the same Rack `env` key, so that, for example, `x_forwarded_for` can no longer add to or replace `x-forwarded-for` (matching Puma). Never set `HTTP_CONTENT_LENGTH` or `HTTP_CONTENT_TYPE`, which Rack forbids, or `HTTP_TRANSFER_ENCODING` from a header name containing `_`.
+
 ## v0.23.1
 
   - Fix failed `rack.input` reads leaving HTTP/1 connections open, allowing connection and memory exhaustion ([GHSA-rqf6-ghmm-r36j](https://github.com/socketry/protocol-rack/security/advisories/GHSA-rqf6-ghmm-r36j)).
