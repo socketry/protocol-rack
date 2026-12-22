@@ -74,23 +74,24 @@ module Protocol
 						if key.include?("_")
 							(underscored ||= []) << [key, value]
 						else
-							add_header(env, "HTTP_#{key.upcase.tr('-', '_')}", value)
+							add_header(env, http_key_for(key), value)
 						end
 					end
 					
 					if underscored
-						# The header name which set each key, so that repeated headers with the same name are still combined:
+						# The header name which set each key, so that repeated headers with the same name (ignoring case) are still combined:
 						names = {}
 						
 						underscored.each do |key, value|
-							http_key = "HTTP_#{key.upcase.tr('-', '_')}"
+							http_key = http_key_for(key)
+							name = key.downcase(:ascii)
 							
 							next if http_key == CGI::HTTP_TRANSFER_ENCODING
 							
 							if env.key?(http_key)
-								next unless names[http_key] == key
+								next unless names[http_key] == name
 							else
-								names[http_key] = key
+								names[http_key] = name
 							end
 							
 							add_header(env, http_key, value)
@@ -141,6 +142,16 @@ module Protocol
 					if peer = request.peer
 						env[CGI::REMOTE_ADDR] = peer.ip_address
 					end
+				end
+				
+				# The CGI-style key for a header name, e.g. `HTTP_ACCEPT_ENCODING` for `accept-encoding`.
+				#
+				# Only ASCII letters are upcased, so that other characters can't map onto them, e.g. `ſ` (long s) onto `S`.
+				#
+				# @parameter key [String] The header name.
+				# @returns [String] The CGI-style key.
+				private def http_key_for(key)
+					"HTTP_#{key.upcase(:ascii).tr('-', '_')}"
 				end
 				
 				# Add a header to the Rack `env`, combining it with any existing value.

@@ -75,10 +75,28 @@ describe Protocol::Rack::Adapter::Generic do
 				expect(env).to be == {"HTTP_X_CUSTOM_NAME" => "a"}
 			end
 			
+			it "combines repeated headers with the same name in a different case" do
+				adapter.unwrap_headers([["X_Custom", "a"], ["x_custom", "b"]], env)
+				
+				expect(env).to be == {"HTTP_X_CUSTOM" => "a,b"}
+			end
+			
 			it "does not set HTTP_TRANSFER_ENCODING" do
 				adapter.unwrap_headers([["transfer_encoding", "chunked"]], env)
 				
 				expect(env).to be == {}
+			end
+		end
+		
+		with "non-ASCII header names" do
+			let(:env) {Hash.new}
+			
+			it "does not map other characters onto ASCII letters" do
+				# `ſ` (long s) upcases to `S`, and `ı` (dotless i) to `I`:
+				adapter.unwrap_headers([["x-forwarded-host", "proxy"], ["x-forwarded-hoſt", "evil"], ["hoſt", "evil"], ["x-real-ıp", "evil"]], env)
+				
+				expect(env["HTTP_X_FORWARDED_HOST"]).to be == "proxy"
+				expect(env).not.to have_keys("HTTP_HOST", "HTTP_X_REAL_IP")
 			end
 		end
 		
