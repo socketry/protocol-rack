@@ -1,5 +1,9 @@
 # Releases
 
+## Unreleased
+
+  - Combine repeated request headers in linear time. Previously, the time taken was quadratic in the number of values, so a small HTTP/2 request could use a large amount of CPU time.
+
 ## v0.23.1
 
   - Fix failed `rack.input` reads leaving HTTP/1 connections open, allowing connection and memory exhaustion ([GHSA-rqf6-ghmm-r36j](https://github.com/socketry/protocol-rack/security/advisories/GHSA-rqf6-ghmm-r36j)).

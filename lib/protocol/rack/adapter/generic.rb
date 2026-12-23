@@ -70,18 +70,23 @@ module Protocol
 				# @parameter headers [Protocol::HTTP::Headers] The raw HTTP request headers.
 				# @parameter env [Hash] The Rack request `env`.
 				def unwrap_headers(headers, env)
+					# Repeated headers are combined afterwards, as combining each value with the previous ones takes time quadratic in the number of values:
+					repeated = {}
+					
 					headers.each do |key, value|
 						http_key = "HTTP_#{key.upcase.tr('-', '_')}"
 						
-						if current_value = env[http_key]
-							if http_key == CGI::HTTP_COOKIE
-								env[http_key] = "#{current_value};#{value}"
-							else
-								env[http_key] = "#{current_value},#{value}"
-							end
+						if values = repeated[http_key]
+							values << value.to_s
+						elsif current_value = env[http_key]
+							repeated[http_key] = [current_value, value.to_s]
 						else
 							env[http_key] = value.to_s
 						end
+					end
+					
+					repeated.each do |http_key, values|
+						env[http_key] = values.join(http_key == CGI::HTTP_COOKIE ? ";" : ",")
 					end
 				end
 				
