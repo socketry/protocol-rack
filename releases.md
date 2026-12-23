@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+  - **Breaking change:** Request headers with underscores in the name, e.g. `x_custom`, are no longer included in the Rack `env`, like nginx. They were indistinguishable from headers with dashes, so a client could use `x_forwarded_for` to provide `HTTP_X_FORWARDED_FOR`, even if a proxy removes `x-forwarded-for`. Applications can access them using the original request, e.g. `env["protocol.http.request"].headers["x_custom"]`.
+  - Header names such as `hoſt` (with a long s) are no longer converted to `HTTP_HOST`.
   - Combine repeated request headers in linear time. Previously, the time taken was quadratic in the number of values, so a small HTTP/2 request could use a large amount of CPU time.
 
 ## v0.23.1

@@ -52,6 +52,27 @@ describe Protocol::Rack::Adapter::Generic do
 				expect(env).to be == {"HTTP_COOKIE" => "a=1;b=2;c=3", "HTTP_ACCEPT" => "text/html,text/plain,*/*"}
 			end
 		end
+		
+		with "headers with underscores" do
+			let(:env) {Hash.new}
+			
+			it "ignores them" do
+				adapter.unwrap_headers([["x_forwarded_for", "127.0.0.1"], ["x-forwarded-for", "10.0.0.1"], ["X_Forwarded-For", "127.0.0.1"], ["x_custom", "value"], ["content_length", "5"]], env)
+				
+				expect(env).to be == {"HTTP_X_FORWARDED_FOR" => "10.0.0.1"}
+			end
+		end
+		
+		with "non-ASCII header names" do
+			let(:env) {Hash.new}
+			
+			it "does not map other characters onto ASCII letters" do
+				# `ſ` (long s) upcases to `S`, and `ı` (dotless i) to `I`:
+				adapter.unwrap_headers([["hoſt", "evil"], ["x-real-ıp", "evil"]], env)
+				
+				expect(env).not.to have_keys("HTTP_HOST", "HTTP_X_REAL_IP")
+			end
+		end
 	end
 	
 	with "an exception" do
