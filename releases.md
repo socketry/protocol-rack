@@ -1,6 +1,6 @@
 # Releases
 
-## Unreleased
+## v0.24.0
 
   - **Breaking change:** Request headers with underscores in the name, e.g. `x_custom`, are no longer included in the Rack `env`, like nginx. They were indistinguishable from headers with dashes, so a client could use `x_forwarded_for` to provide `HTTP_X_FORWARDED_FOR`, even if a proxy removes `x-forwarded-for`. Applications can access them using the original request, e.g. `env["protocol.http.request"].headers["x_custom"]`.
   - Header names such as `hoſt` (with a long s) are no longer converted to `HTTP_HOST`.
