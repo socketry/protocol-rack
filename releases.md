@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+  - Combine repeated request headers in linear time. Previously, the time taken was quadratic in the number of values, so a small HTTP/2 request could use a large amount of CPU time.
   - Ignore request headers whose names contain `_` when another header maps to the same Rack `env` key, so that, for example, `x_forwarded_for` can no longer add to or replace `x-forwarded-for` (matching Puma). Never set `HTTP_CONTENT_LENGTH` or `HTTP_CONTENT_TYPE`, which Rack forbids, or `HTTP_TRANSFER_ENCODING` from a header name containing `_`. Only ASCII letters in header names are upcased, so HTTP/2 header names such as `hoſt` (long s) no longer map onto `HTTP_HOST`.
 
 ## v0.23.1

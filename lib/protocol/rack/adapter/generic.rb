@@ -68,13 +68,16 @@ module Protocol
 				# @parameter headers [Protocol::HTTP::Headers] The raw HTTP request headers.
 				# @parameter env [Hash] The Rack request `env`.
 				def unwrap_headers(headers, env)
+					# The values of repeated headers:
+					repeated = {}
+					
 					underscored = nil
 					
 					headers.each do |key, value|
 						if key.include?("_")
 							(underscored ||= []) << [key, value]
 						else
-							add_header(env, http_key_for(key), value)
+							add_header(env, http_key_for(key), value, repeated)
 						end
 					end
 					
@@ -94,8 +97,12 @@ module Protocol
 								names[http_key] = name
 							end
 							
-							add_header(env, http_key, value)
+							add_header(env, http_key, value, repeated)
 						end
+					end
+					
+					repeated.each do |http_key, values|
+						env[http_key] = values.join(http_key == CGI::HTTP_COOKIE ? ";" : ",")
 					end
 				end
 				
@@ -154,20 +161,21 @@ module Protocol
 					"HTTP_#{key.upcase(:ascii).tr('-', '_')}"
 				end
 				
-				# Add a header to the Rack `env`, combining it with any existing value.
+				# Add a header to the Rack `env`, or to the repeated headers if it already has a value.
+				#
+				# Repeated headers are combined afterwards, as combining each value with the previous ones takes time quadratic in the number of values.
 				#
 				# @parameter env [Hash] The Rack request `env`.
 				# @parameter http_key [String] The CGI-style key, e.g. `HTTP_ACCEPT`.
 				# @parameter value [String | Array] The header value.
-				private def add_header(env, http_key, value)
+				# @parameter repeated [Hash(String, Array(String))] The values of repeated headers.
+				private def add_header(env, http_key, value, repeated)
 					return if http_key == CGI::HTTP_CONTENT_LENGTH or http_key == CGI::HTTP_CONTENT_TYPE
 					
-					if current_value = env[http_key]
-						if http_key == CGI::HTTP_COOKIE
-							env[http_key] = "#{current_value};#{value}"
-						else
-							env[http_key] = "#{current_value},#{value}"
-						end
+					if values = repeated[http_key]
+						values << value.to_s
+					elsif current_value = env[http_key]
+						repeated[http_key] = [current_value, value.to_s]
 					else
 						env[http_key] = value.to_s
 					end

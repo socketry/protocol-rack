@@ -42,6 +42,17 @@ describe Protocol::Rack::Adapter::Generic do
 			end
 		end
 		
+		with "more than two repeated headers" do
+			let(:fields) {[["cookie", "a=1"], ["accept", "text/html"], ["cookie", "b=2"], ["accept", "text/plain"], ["cookie", "c=3"], ["accept", "*/*"]].each{|field| field.each(&:freeze)}}
+			let(:env) {Hash.new}
+			
+			it "combines them in order" do
+				adapter.unwrap_headers(fields, env)
+				
+				expect(env).to be == {"HTTP_COOKIE" => "a=1;b=2;c=3", "HTTP_ACCEPT" => "text/html,text/plain,*/*"}
+			end
+		end
+		
 		with "headers with underscores" do
 			let(:env) {Hash.new}
 			
