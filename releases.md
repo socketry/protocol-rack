@@ -1,5 +1,9 @@
 # Releases
 
+## Unreleased
+
+  - Clarify that the Rack `env` includes any request trailers received before it is constructed, e.g. over HTTP/2 when the entire request arrives at once, but not trailers which arrive later. Received trailers are not distinguished from headers, since a field means the same thing wherever it appears in the message. The v0.21.0 release note saying that trailers are ignored was only accurate for trailers which arrive later, and the `env` is now constructed from `request.headers` rather than `request.headers.header`, which only excludes trailers for messages being sent. No behaviour change.
+
 ## v0.24.0
 
   - **Breaking change:** Request headers with underscores in the name, e.g. `x_custom`, are no longer included in the Rack `env`, like nginx. They were indistinguishable from headers with dashes, so a client could use `x_forwarded_for` to provide `HTTP_X_FORWARDED_FOR`, even if a proxy removes `x-forwarded-for`. Applications can access them using the original request, e.g. `env["protocol.http.request"].headers["x_custom"]`.

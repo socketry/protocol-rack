@@ -115,8 +115,8 @@ module Protocol
 						env[CGI::CONTENT_LENGTH] = length.to_s
 					end
 					
-					# We ignore trailers for the purpose of constructing the rack environment:
-					self.unwrap_headers(request.headers.header, env)
+					# Received trailers are added to the request headers without distinguishing them, since a field means the same thing wherever it appears in the message. Therefore, this includes any trailers received before this point, e.g. over HTTP/2 when the entire request arrives at once, but not trailers which arrive later. Applications should not trust any field which a proxy in front of them does not remove or replace, whether it is a header or a trailer.
+					self.unwrap_headers(request.headers, env)
 					
 					# For the sake of compatibility, we set the `HTTP_UPGRADE` header to the requested protocol:
 					if protocol = request.protocol and request.version.start_with?("HTTP/1")
