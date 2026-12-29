@@ -140,6 +140,18 @@ module Protocol
 				# 
 				# @parameter request [Protocol::HTTP::Request] The incoming request.
 				# @returns [Hash] The base environment hash.
+				# Split an authority into the server name and port. An IPv6 address is enclosed in brackets and contains colons, so splitting on the first colon is not sufficient.
+				#
+				# @parameter authority [String | Nil] The authority, e.g. `example.com:80` or `[::1]:80`.
+				# @returns [Array(String | Nil, String | Nil)] The server name and port.
+				def split_authority(authority)
+					if match = /\A(\[[^\]]*\])(?::(.*))?\z/.match(authority)
+						return match.captures
+					end
+					
+					(authority || "").split(":", 2)
+				end
+				
 				def make_environment(request)
 					{
 						request: request

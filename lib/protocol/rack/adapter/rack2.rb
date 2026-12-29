@@ -31,7 +31,7 @@ module Protocol
 				# @returns [Hash] The Rack 2 environment hash.
 				def make_environment(request)
 					request_path, query_string = request.path.split("?", 2)
-					server_name, server_port = (request.authority || "").split(":", 2)
+					server_name, server_port = self.split_authority(request.authority)
 					
 					env = {
 						RACK_VERSION => [2, 0],
