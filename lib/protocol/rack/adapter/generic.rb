@@ -16,6 +16,9 @@ module Protocol
 			# The base adapter class that provides common functionality for all Rack adapters.
 			# It handles the conversion between {Protocol::HTTP} and Rack environments.
 			class Generic
+				EMPTY_BODY = [].freeze
+				private_constant :EMPTY_BODY
+				
 				# Creates a new adapter instance for the given Rack application.
 				# Wraps the adapter in a {Rewindable} instance to ensure request body can be read multiple times, which is required for Rack < 3.
 				# 

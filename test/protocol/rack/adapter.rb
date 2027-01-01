@@ -43,8 +43,12 @@ describe Protocol::Rack::Adapter do
 		
 		it "makes a Rack response from a bodyless HTTP response" do
 			response = Protocol::HTTP::Response[400]
+			status, headers, body = subject.make_response(env, response)
 			
-			expect(subject.make_response(env, response)).to be == [400, {}, []]
+			expect(status).to be == 400
+			expect(headers).to be == {}
+			expect(body).to be == []
+			expect(body).to be(:frozen?)
 		end
 		
 		it "can make a streaming response" do
