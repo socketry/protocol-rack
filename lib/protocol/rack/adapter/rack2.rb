@@ -168,7 +168,7 @@ module Protocol
 						end
 					end
 					
-					[response.status, headers, body]
+					[response.status, headers, body || []]
 				end
 			end
 		end
