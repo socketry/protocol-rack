@@ -21,6 +21,14 @@ Please see the [project documentation](https://socketry.github.io/protocol-rack/
 
 Please see the [project releases](https://socketry.github.io/protocol-rack/releases/index) for all releases.
 
+### v0.25.0
+
+  - Return chunks yielded from nested fibers when reading enumerable response bodies, e.g. Rails' `render stream: true`, which were previously lost. Reading an enumerable body after an error no longer enumerates it again.
+  - Fix `HTTP_HOST` using the `host` header instead of the `:authority` pseudo-header when an HTTP/2 request provides both, which could differ from `SERVER_NAME`.
+  - Fix `SERVER_NAME` and `SERVER_PORT` for an IPv6 authority such as `[::1]:9292`, which were `[` and `:1]:9292`. An empty port, e.g. `example.com:`, no longer sets `SERVER_PORT`.
+  - Clarify that the Rack `env` includes any request trailers received before it is constructed, e.g. over HTTP/2 when the entire request arrives at once, but not trailers which arrive later. Received trailers are not distinguished from headers, since a field means the same thing wherever it appears in the message. The v0.21.0 release note saying that trailers are ignored was only accurate for trailers which arrive later, and the `env` is now constructed from `request.headers` rather than `request.headers.header`, which only excludes trailers for messages being sent. No behaviour change.
+  - Return an empty Rack body, rather than `nil`, when converting a `Protocol::HTTP::Response` without a body using `Protocol::Rack::Adapter.make_response`.
+
 ### v0.24.0
 
   - **Breaking change:** Request headers with underscores in the name, e.g. `x_custom`, are no longer included in the Rack `env`, like nginx. They were indistinguishable from headers with dashes, so a client could use `x_forwarded_for` to provide `HTTP_X_FORWARDED_FOR`, even if a proxy removes `x-forwarded-for`. Applications can access them using the original request, e.g. `env["protocol.http.request"].headers["x_custom"]`.
@@ -61,11 +69,6 @@ Please see the [project releases](https://socketry.github.io/protocol-rack/relea
 ### v0.19.0
 
   - Use `Headers#add` instead of `Headers#[]=` in Rack3 and Rack31 adapters, which is the correct interface for appending headers.
-
-### v0.18.0
-
-  - Correctly invoke `rack.response_finished` in reverse order.
-  - Tolerate errors during `rack.response_finished` callbacks.
 
 ## Contributing
 
