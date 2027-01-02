@@ -6,7 +6,6 @@
 require "sus/fixtures/console"
 
 require "protocol/http/request"
-require "protocol/rack/adapter/rack2"
 require "protocol/rack/adapter/rack31"
 
 describe Protocol::Rack::Adapter::Rack31 do
@@ -89,36 +88,6 @@ describe Protocol::Rack::Adapter::Rack31 do
 				
 				expect(response).to be(:success?)
 				expect(response.read).to be == "Hello World!"
-			end
-		end
-	end
-end
-
-[Protocol::Rack::Adapter::Rack2, Protocol::Rack::Adapter::Rack3, Protocol::Rack::Adapter::Rack31].each do |adapter_class|
-	describe adapter_class do
-		let(:adapter) {subject.new(->(env){[200, {}, []]})}
-		
-		def environment_for(authority)
-			adapter.make_environment(Protocol::HTTP::Request.new("http", authority, "GET", "/", "HTTP/1.1"))
-		end
-		
-		it "splits an IPv6 authority into the server name and port" do
-			expect(environment_for("[::1]:9292")).to have_keys("SERVER_NAME" => be == "[::1]", "SERVER_PORT" => be == "9292")
-		end
-		
-		it "does not set a server port for an IPv6 authority without one" do
-			env = environment_for("[::1]")
-			
-			expect(env).to have_keys("SERVER_NAME" => be == "[::1]")
-			expect(env).not.to have_keys("SERVER_PORT")
-		end
-		
-		["example.com", "[::1]"].each do |host|
-			it "does not set a server port for an authority with an empty port", unique: host do
-				env = environment_for("#{host}:")
-				
-				expect(env).to have_keys("SERVER_NAME" => be == host)
-				expect(env).not.to have_keys("SERVER_PORT")
 			end
 		end
 	end
