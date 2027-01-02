@@ -54,7 +54,20 @@ module Protocol
 					@length = length
 					@body = body
 					
-					@chunks = nil
+					# Chunks which have been produced but not yet read. There is usually at most one, but there is no limit if the body continues without a reader, e.g. several tasks yielding chunks.
+					@chunks = []
+					
+					# The error raised by the body, if any.
+					@error = nil
+					
+					# The fiber to continue for the next chunk, `nil` before the body is enumerated, or `false` after it is finished.
+					@fiber = nil
+					
+					# Whether `@fiber` is paused until the next read, rather than waiting for something else, e.g. `sleep`.
+					@paused = true
+					
+					# The fiber which is waiting for the next chunk, if any.
+					@reader = nil
 				end
 				
 				# @attribute [Object] The wrapped Rack response body.
@@ -84,8 +97,6 @@ module Protocol
 				# 
 				# @parameter error [Exception] Optional error that occurred during processing.
 				def close(error = nil)
-					@chunks = nil
-					
 					if body = @body
 						@body = nil
 						if body.respond_to?(:close)
@@ -133,13 +144,27 @@ module Protocol
 				# Read the next chunk from the response body.
 				# Returns nil when there are no more chunks.
 				# 
+				# The body is enumerated in a fiber of its own, which adds chunks to a buffer. Unlike `Enumerator#next`, which relies on `Fiber.yield`, this includes chunks the body yields from inside a fiber it created.
+				# 
+				# If the reader is interrupted while waiting for the body, e.g. the task is stopped, the body is interrupted too.
+				# 
 				# @returns [String | Nil] The next chunk or nil if there are no more chunks.
 				def read
-					@chunks ||= @body.to_enum(:each)
+					raise FiberError, "The body is already being read!" if @reader
+					return nil if @body.nil?
 					
-					return @chunks.next
-				rescue StopIteration
-					return nil
+					# The reader could be resumed by something other than the body, so check again:
+					wait while @chunks.empty? and @fiber != false
+					
+					# The body could be closed while waiting:
+					return nil if @body.nil?
+					
+					return @chunks.shift unless @chunks.empty?
+					
+					if error = @error
+						@error = nil
+						raise error
+					end
 				end
 				
 				# Get a string representation of the body.
@@ -147,6 +172,76 @@ module Protocol
 				# @returns [String] A string describing the body's class and length.
 				def inspect
 					"\#<#{self.class} length=#{@length.inspect} body=#{@body.class}>"
+				end
+				
+				private
+				
+				# Continue the body, and wait for it to produce a chunk or finish.
+				def wait
+					@fiber ||= Fiber.new do
+						enumerate
+						
+						# This can't be in an `ensure` block, otherwise it would cancel `Thread#kill`.
+						@reader&.transfer
+					end
+					
+					@reader = Fiber.current
+					
+					if @paused
+						@fiber.transfer
+					else
+						# The body was resumed by something other than `read`, and will resume the reader when it produces a chunk or finishes:
+						sleep
+					end
+				rescue Exception => interruption
+					raise unless @fiber
+					
+					# Unlike `Fiber#resume`, an interruption of the reader is not raised in the body, so do that explicitly:
+					begin
+						@fiber.raise(interruption)
+					rescue FiberError
+						# The body can't be interrupted, e.g. it has not started or belongs to a different thread.
+						raise interruption
+					rescue Exception => interruption
+						@fiber ? retry : raise
+					end
+				ensure
+					@reader = nil
+				end
+				
+				def enumerate
+					fiber = Fiber.current
+					@paused = false
+					
+					@body.each do |chunk|
+						# The body could continue after being closed, e.g. several tasks yielding chunks, but nothing can read them:
+						raise IOError, "The body was closed!" if @body.nil?
+						
+						@chunks << chunk
+						
+						# Nothing is waiting if the body was resumed by something other than `read`, e.g. a timeout, or another task yielding a chunk. In that case, the chunk is buffered for the next read:
+						if @reader
+							# The body may yield from a nested fiber, which must be the one to continue:
+							@fiber = Fiber.current
+							@paused = true
+							
+							begin
+								@reader.transfer
+							ensure
+								# The body is running again, unless it has already finished:
+								@fiber = fiber if @fiber
+								@paused = false
+							end
+						end
+						
+						nil
+					end
+				rescue StopIteration
+					# As with `Enumerator#next`, this is the end of the body.
+				rescue Exception => error
+					@error = error
+				ensure
+					@fiber = false
 				end
 			end
 		end

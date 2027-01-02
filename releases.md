@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+  - Return chunks yielded from nested fibers when reading enumerable response bodies, e.g. Rails' `render stream: true`, which were previously lost. Reading an enumerable body after an error no longer enumerates it again.
   - Fix `HTTP_HOST` using the `host` header instead of the `:authority` pseudo-header when an HTTP/2 request provides both, which could differ from `SERVER_NAME`.
   - Fix `SERVER_NAME` and `SERVER_PORT` for an IPv6 authority such as `[::1]:9292`, which were `[` and `:1]:9292`. An empty port, e.g. `example.com:`, no longer sets `SERVER_PORT`.
   - Clarify that the Rack `env` includes any request trailers received before it is constructed, e.g. over HTTP/2 when the entire request arrives at once, but not trailers which arrive later. Received trailers are not distinguished from headers, since a field means the same thing wherever it appears in the message. The v0.21.0 release note saying that trailers are ignored was only accurate for trailers which arrive later, and the `env` is now constructed from `request.headers` rather than `request.headers.header`, which only excludes trailers for messages being sent. No behaviour change.
