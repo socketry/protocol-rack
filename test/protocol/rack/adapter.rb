@@ -29,6 +29,29 @@ describe Protocol::Rack::Adapter do
 		end
 	end
 	
+	with "#make_environment" do
+		let(:adapter) {subject.new(->(env){[200, {}, []]})}
+		
+		def environment_for(authority)
+			adapter.make_environment(Protocol::HTTP::Request.new("http", authority, "GET", "/", "HTTP/1.1"))
+		end
+		
+		["example.com", "127.0.0.1", "[::1]"].each do |host|
+			it "sets the server name and port", unique: host do
+				expect(environment_for("#{host}:9292")).to have_keys("SERVER_NAME" => be == host, "SERVER_PORT" => be == "9292")
+			end
+			
+			it "does not set the server port if it is missing or empty", unique: host do
+				[host, "#{host}:"].each do |authority|
+					env = environment_for(authority)
+					
+					expect(env).to have_keys("SERVER_NAME" => be == host)
+					expect(env).not.to have_keys("SERVER_PORT")
+				end
+			end
+		end
+	end
+	
 	with ".make_response" do
 		let(:env) {Rack::MockRequest.env_for("/")}
 		
