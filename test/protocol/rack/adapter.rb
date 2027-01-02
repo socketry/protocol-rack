@@ -41,6 +41,16 @@ describe Protocol::Rack::Adapter do
 			expect(body.join).to be == "Hello World!"
 		end
 		
+		it "makes a Rack response from a bodyless HTTP response" do
+			response = Protocol::HTTP::Response[400]
+			status, headers, body = subject.make_response(env, response)
+			
+			expect(status).to be == 400
+			expect(headers).to be == {}
+			expect(body).to be == []
+			expect(body).to be(:frozen?)
+		end
+		
 		it "can make a streaming response" do
 			stream_proc = lambda do |stream|
 				stream.write("Hello Streaming World")
