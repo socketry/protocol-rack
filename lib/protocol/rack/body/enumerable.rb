@@ -63,6 +63,9 @@ module Protocol
 					# The fiber to continue for the next chunk, `nil` before the body is enumerated, or `false` after it is finished.
 					@fiber = nil
 					
+					# Whether `@fiber` is paused until the next read, rather than waiting for something else, e.g. `sleep`.
+					@paused = true
+					
 					# The fiber which is waiting for the next chunk, if any.
 					@reader = nil
 				end
@@ -150,7 +153,11 @@ module Protocol
 					raise FiberError, "The body is already being read!" if @reader
 					return nil if @body.nil?
 					
-					wait if @chunks.empty? and @fiber != false
+					# The reader could be resumed by something other than the body, so check again:
+					wait while @chunks.empty? and @fiber != false
+					
+					# The body could be closed while waiting:
+					return nil if @body.nil?
 					
 					return @chunks.shift unless @chunks.empty?
 					
@@ -179,7 +186,13 @@ module Protocol
 					end
 					
 					@reader = Fiber.current
-					@fiber.transfer
+					
+					if @paused
+						@fiber.transfer
+					else
+						# The body was resumed by something other than `read`, and will resume the reader when it produces a chunk or finishes:
+						sleep
+					end
 				rescue Exception => interruption
 					raise unless @fiber
 					
@@ -198,19 +211,26 @@ module Protocol
 				
 				def enumerate
 					fiber = Fiber.current
+					@paused = false
 					
 					@body.each do |chunk|
+						# The body could continue after being closed, e.g. several tasks yielding chunks, but nothing can read them:
+						raise IOError, "The body was closed!" if @body.nil?
+						
 						@chunks << chunk
 						
-						# The body may be running without a reader, e.g. it was resumed by a timeout, in which case the chunk is buffered:
+						# Nothing is waiting if the body was resumed by something other than `read`, e.g. a timeout, or another task yielding a chunk. In that case, the chunk is buffered for the next read:
 						if @reader
 							# The body may yield from a nested fiber, which must be the one to continue:
 							@fiber = Fiber.current
+							@paused = true
 							
 							begin
 								@reader.transfer
 							ensure
-								@fiber &&= fiber
+								# The body is running again, unless it has already finished:
+								@fiber = fiber if @fiber
+								@paused = false
 							end
 						end
 						

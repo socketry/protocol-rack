@@ -375,6 +375,88 @@ describe Protocol::Rack::Body::Enumerable do
 				expect{body.read}.to raise_exception(RuntimeError, message: be =~ /Failed!/)
 			end
 			
+			it "remains finished when a suspended task is stopped" do
+				task = nil
+				body = body_for do |&block|
+					task = Async{block.call("Hello")}
+					sleep(0.001)
+				end
+				
+				expect(body.read).to be == "Hello"
+				busy
+				
+				# The body has finished, but the task is still suspended after yielding the chunk:
+				task.stop
+				
+				expect(Async::Task.current.with_timeout(0.1){body.read}).to be_nil
+			end
+			
+			it "stops producing chunks after being closed" do
+				count = 0
+				tasks = []
+				body = body_for do |&block|
+					2.times do
+						tasks << Async do
+							loop do
+								count += 1
+								block.call("Hello")
+								sleep(0.001)
+							end
+						rescue IOError
+							# The body was closed.
+						end
+					end
+					
+					tasks.each(&:wait)
+				end
+				
+				expect(body.read).to be == "Hello"
+				body.close
+				busy
+				
+				# Each task can produce at most one chunk after being closed:
+				expect(count).to be <= 4
+			ensure
+				tasks&.each(&:stop)
+			end
+			
+			it "does not interrupt the body while it is waiting for something else" do
+				duration = nil
+				body = body_for do |&block|
+					task = Async{block.call("Hello")}
+					sleep(0.001)
+					task.stop
+					
+					start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+					sleep(0.05)
+					duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
+					
+					block.call("World")
+				end
+				
+				expect(body.read).to be == "Hello"
+				busy
+				
+				expect(body.read).to be == "World"
+				expect(duration).to be >= 0.05
+				expect(body.read).to be_nil
+			end
+			
+			it "continues waiting if the reader is resumed by something else" do
+				body = body_for do |&block|
+					block.call("Hello")
+					sleep(0.01)
+					block.call("World")
+				end
+				
+				expect(body.read).to be == "Hello"
+				
+				reader = Fiber.current
+				Async {Fiber.scheduler.unblock(nil, reader)}
+				
+				expect(body.read).to be == "World"
+			end
+			
 			it "can't be read by several tasks at once" do
 				body = body_for do |&block|
 					sleep(0.01)
