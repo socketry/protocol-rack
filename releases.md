@@ -2,7 +2,22 @@
 
 ## Unreleased
 
-  - Return chunks yielded from nested fibers when reading enumerable response bodies.
+  - Return chunks yielded from nested fibers when reading enumerable response bodies, e.g. Rails' `render stream: true`, which were previously lost.
+  - Fix `HTTP_HOST` using the `host` header instead of the `:authority` pseudo-header when an HTTP/2 request provides both, which could differ from `SERVER_NAME`.
+  - Fix `SERVER_NAME` and `SERVER_PORT` for an IPv6 authority such as `[::1]:9292`, which were `[` and `:1]:9292`. An empty port, e.g. `example.com:`, no longer sets `SERVER_PORT`.
+  - Clarify that the Rack `env` includes any request trailers received before it is constructed, e.g. over HTTP/2 when the entire request arrives at once, but not trailers which arrive later. Received trailers are not distinguished from headers, since a field means the same thing wherever it appears in the message. The v0.21.0 release note saying that trailers are ignored was only accurate for trailers which arrive later, and the `env` is now constructed from `request.headers` rather than `request.headers.header`, which only excludes trailers for messages being sent. No behaviour change.
+  - Return an empty Rack body, rather than `nil`, when converting a `Protocol::HTTP::Response` without a body using `Protocol::Rack::Adapter.make_response`.
+
+## v0.24.0
+
+  - **Breaking change:** Request headers with underscores in the name, e.g. `x_custom`, are no longer included in the Rack `env`, like nginx. They were indistinguishable from headers with dashes, so a client could use `x_forwarded_for` to provide `HTTP_X_FORWARDED_FOR`, even if a proxy removes `x-forwarded-for`. Applications can access them using the original request, e.g. `env["protocol.http.request"].headers["x_custom"]`.
+  - Header names such as `hoſt` (with a long s) are no longer converted to `HTTP_HOST`.
+  - Combine repeated request headers in linear time. Previously, the time taken was quadratic in the number of values, so a small HTTP/2 request could use a large amount of CPU time.
+
+## v0.23.1
+
+  - Fix failed `rack.input` reads leaving HTTP/1 connections open, allowing connection and memory exhaustion ([GHSA-rqf6-ghmm-r36j](https://github.com/socketry/protocol-rack/security/advisories/GHSA-rqf6-ghmm-r36j)).
+  - Publish gems without RubyGems certificate signing, using Sigstore and GitHub provenance attestations instead.
 
 ## v0.23.0
 

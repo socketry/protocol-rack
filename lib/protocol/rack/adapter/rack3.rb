@@ -41,7 +41,7 @@ module Protocol
 				# @returns [Hash] The Rack 3 environment hash.
 				def make_environment(request)
 					request_path, query_string = request.path.split("?", 2)
-					server_name, server_port = (request.authority || "").split(":", 2)
+					server_name, server_port = request.authority&.split(PORT_SEPARATOR)
 					
 					env = {
 						PROTOCOL_HTTP_REQUEST => request,
@@ -131,7 +131,7 @@ module Protocol
 						body = body.method(:call)
 					end
 					
-					[response.status, headers, body]
+					[response.status, headers, body || EMPTY_BODY]
 				end
 			end
 		end

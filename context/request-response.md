@@ -50,7 +50,7 @@ run do |env|
 	request = Protocol::Rack::Request[env]
 	
 	# Read the entire body:
-	body = request.body.read
+	body = request.body.join
 	
 	# Or stream it:
 	request.body.each do |chunk|
@@ -63,6 +63,31 @@ end
 ```
 
 The body wrapper handles Rack's `rack.input` interface, which may or may not support `rewind` depending on the server.
+
+#### Closing the Input
+
+If an application starts reading `rack.input`, it must either read it to the end or call `close`. Otherwise, the server waits for the rest of the request body, which can hang the connection. If the application doesn't read it at all, the server handles it.
+
+```ruby
+run do |env|
+	input = env["rack.input"]
+	header = input.read(1024)
+	
+	unless valid?(header)
+		# The rest of the request body isn't needed:
+		input.close
+		
+		next [400, {}, ["Invalid upload!"]]
+	end
+	
+	# Read the rest of the request body:
+	process(header, input.read)
+	
+	[200, {}, ["OK"]]
+end
+```
+
+Rack 2 does not allow applications to call `close`, so they must read the input to the end.
 
 ### Query Parameters
 

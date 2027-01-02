@@ -139,7 +139,7 @@ module Protocol
 				def read
 					return nil if @chunks == false
 					
-					@chunks ||= Fiber.new do |reader|
+					@chunks ||= @fiber = Fiber.new do |reader|
 						@body.each do |chunk|
 							@chunks = Fiber.current
 							reader = reader.transfer(chunk)
@@ -153,7 +153,11 @@ module Protocol
 						reader.transfer(error)
 					end
 					
-					result = @chunks.transfer(Fiber.current)
+					begin
+						result = @chunks.transfer(Fiber.current)
+					rescue Exception => error
+						result = @fiber.raise(error)
+					end
 					
 					# As with `Enumerator#next`, a `StopIteration` raised by the body ends this read.
 					return nil if result.is_a?(StopIteration)
