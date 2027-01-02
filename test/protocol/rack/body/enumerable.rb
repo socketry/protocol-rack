@@ -134,6 +134,105 @@ describe Protocol::Rack::Body::Enumerable do
 			end
 		end
 		
+		with "a reader that is interrupted" do
+			include Sus::Fixtures::Async::SchedulerContext
+			
+			let(:events) {[]}
+			
+			def body_for(&block)
+				subject.new(Class.new{define_method(:each, &block)}.new, nil)
+			end
+			
+			it "interrupts the body when the reader is stopped" do
+				events = self.events
+				body = body_for do |&block|
+					block.call("Hello")
+					sleep
+				ensure
+					events << :ensure
+				end
+				
+				reader = Async{2.times{body.read}}
+				reader.stop
+				
+				expect(events).to be == [:ensure]
+			end
+			
+			it "interrupts a nested fiber when the reader is stopped" do
+				events = self.events
+				body = body_for do |&block|
+					Fiber.new do
+						block.call("Hello")
+						sleep
+					ensure
+						events << :nested
+					end.resume
+				ensure
+					events << :ensure
+				end
+				
+				reader = Async{2.times{body.read}}
+				reader.stop
+				
+				expect(events).to be == [:nested, :ensure]
+			end
+			
+			it "interrupts the body again if it is still waiting" do
+				events = self.events
+				body = body_for do |&block|
+					block.call("Hello")
+					sleep
+				ensure
+					begin
+						sleep
+					ensure
+						events << :ensure
+					end
+				end
+				
+				expect(body.read).to be == "Hello"
+				
+				expect do
+					Async::Task.current.with_timeout(0.02) do
+						Async::Task.current.with_timeout(0.01) do
+							body.read
+						end
+					end
+				end.to raise_exception(Async::TimeoutError)
+				
+				expect(events).to be == [:ensure]
+			end
+			
+			it "interrupts the body if it was closed while the reader was waiting" do
+				events = self.events
+				body = body_for do |&block|
+					block.call("Hello")
+					sleep
+				ensure
+					events << :ensure
+				end
+				
+				reader = Async{2.times{body.read}}
+				body.close
+				reader.stop
+				
+				expect(events).to be == [:ensure]
+			end
+			
+			it "can continue if the body handles the interruption" do
+				body = body_for do |&block|
+					block.call("Hello")
+					sleep
+				rescue Async::TimeoutError
+					block.call("World")
+				end
+				
+				expect(body.read).to be == "Hello"
+				expect(Async::Task.current.with_timeout(0.01){body.read}).to be == "World"
+				expect(body.read).to be_nil
+			end
+		end
+		
 		with "a body that yields from a nested fiber" do
 			let(:nested) do
 				Class.new do

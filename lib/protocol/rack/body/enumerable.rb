@@ -54,6 +54,7 @@ module Protocol
 					@length = length
 					@body = body
 					
+					@fiber = nil
 					@chunks = nil
 				end
 				
@@ -84,6 +85,7 @@ module Protocol
 				# 
 				# @parameter error [Exception] Optional error that occurred during processing.
 				def close(error = nil)
+					@fiber = nil
 					@chunks = nil
 					
 					if body = @body
@@ -135,6 +137,8 @@ module Protocol
 				# 
 				# The body is enumerated in a fiber of its own, and each chunk is transferred back to the reader. Unlike `Enumerator#next`, which relies on `Fiber.yield`, this also returns chunks the body yields from inside a fiber it created.
 				# 
+				# If the reader is interrupted while waiting for the body, e.g. the task is stopped, the body is interrupted too.
+				# 
 				# @returns [String | Nil] The next chunk or nil if there are no more chunks.
 				def read
 					return nil if @chunks == false
@@ -153,11 +157,7 @@ module Protocol
 						reader.transfer(error)
 					end
 					
-					begin
-						result = @chunks.transfer(Fiber.current)
-					rescue Exception => error
-						result = @fiber.raise(error)
-					end
+					result = transfer
 					
 					# As with `Enumerator#next`, a `StopIteration` raised by the body ends this read.
 					return nil if result.is_a?(StopIteration)
@@ -171,6 +171,25 @@ module Protocol
 				# @returns [String] A string describing the body's class and length.
 				def inspect
 					"\#<#{self.class} length=#{@length.inspect} body=#{@body.class}>"
+				end
+				
+				private
+				
+				# Transfer to the body and wait for the next result.
+				def transfer
+					# The body could be closed by another fiber while waiting:
+					fiber = @fiber
+					
+					@chunks.transfer(Fiber.current)
+				rescue Exception => error
+					# Unlike `Fiber#resume`, an exception raised in the reader is not raised in the body, which would continue running and later transfer to a reader which is no longer waiting. Therefore, raise it in the body and wait for it to finish, which can also be interrupted:
+					begin
+						fiber.raise(error)
+					rescue Exception => error
+						retry if fiber.alive?
+						
+						raise
+					end
 				end
 			end
 		end
