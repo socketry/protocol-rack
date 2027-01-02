@@ -201,7 +201,8 @@ module Protocol
 						@fiber.raise(interruption)
 					rescue FiberError
 						# The body can't be interrupted, e.g. it has not started or belongs to a different thread.
-						raise interruption
+						# The cause is given explicitly, as it would otherwise be the current error, which was itself caused by the interruption. JRuby doesn't allow circular causes.
+						raise interruption, cause: interruption.cause
 					rescue Exception => interruption
 						@fiber ? retry : raise
 					end
