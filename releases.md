@@ -1,5 +1,9 @@
 # Releases
 
+## Unreleased
+
+  - Fix reading an enumerable body from a different thread on JRuby, which raised `ArgumentError: circular causes` instead of `FiberError`.
+
 ## v0.25.0
 
   - Return chunks yielded from nested fibers when reading enumerable response bodies, e.g. Rails' `render stream: true`, which were previously lost. Reading an enumerable body after an error no longer enumerates it again.
