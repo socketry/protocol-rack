@@ -54,7 +54,7 @@ module Protocol
 					@length = length
 					@body = body
 					
-					# The fiber to continue for the next chunk, `nil` before the body is enumerated, or `false` after it is finished.
+					# The fiber to continue for the next chunk, `nil` before the body is enumerated, or `false` after it is finished or fails, as it can't be enumerated again.
 					@chunks = nil
 				end
 				
@@ -154,8 +154,7 @@ module Protocol
 					rescue Exception => error
 						# Raised in the reader below.
 					ensure
-						# After an error, the next read enumerates the body again.
-						@chunks = error ? nil : false
+						@chunks = false
 						reader.transfer(error)
 					end
 					

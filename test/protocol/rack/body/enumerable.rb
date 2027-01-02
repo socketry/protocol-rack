@@ -93,11 +93,11 @@ describe Protocol::Rack::Body::Enumerable do
 				expect{body.read}.to raise_exception(RuntimeError, message: be =~ /Bad Enumerable/)
 			end
 			
-			it "enumerates the body again after the error" do
+			it "does not enumerate the body again after the error" do
 				body.read
 				expect{body.read}.to raise_exception(RuntimeError)
 				
-				expect(body.read).to be == "Hello"
+				expect(body.read).to be_nil
 			end
 		end
 		
@@ -116,8 +116,7 @@ describe Protocol::Rack::Body::Enumerable do
 			it "treats it as the end of the body" do
 				expect(body.read).to be == "Hello"
 				expect(body.read).to be_nil
-				
-				expect(body.read).to be == "Hello"
+				expect(body.read).to be_nil
 			end
 		end
 		
