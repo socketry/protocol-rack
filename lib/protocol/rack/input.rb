@@ -12,6 +12,8 @@ module Protocol
 		#
 		# The input stream is an `IO`-like object which contains the raw HTTP POST data. When applicable, its external encoding must be `ASCII-8BIT` and it must be opened in binary mode, for Ruby 1.9 compatibility. The input stream must respond to `gets`, `each`, `read` and `rewind`.
 		#
+		# If an application starts reading the input, it must either read it to the end or call {close}, otherwise the server will wait for the rest of the request body. If the application doesn't read it at all, the server handles it.
+		#
 		# This implementation is not always rewindable, to avoid buffering the input when handling large uploads. See {Rewindable} for more details.
 		class Input
 			include IO::Stream::Readable
@@ -42,7 +44,11 @@ module Protocol
 				end
 			end
 			
-			# Close the input and output bodies.
+			# Close the input, indicating that any remaining request body is not needed.
+			#
+			# This is done automatically when the input is read to the end. Rack 2 does not allow applications to call this method.
+			#
+			# @parameter error [Exception | Nil] The error that caused the input to be closed, if any.
 			def close(error = nil)
 				@closed = true
 				
