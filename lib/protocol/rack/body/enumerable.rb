@@ -54,7 +54,7 @@ module Protocol
 					@length = length
 					@body = body
 					
-					@fiber = nil
+					# The fiber to continue for the next chunk, `nil` before the body is enumerated, or `false` after it is finished.
 					@chunks = nil
 				end
 				
@@ -85,9 +85,6 @@ module Protocol
 				# 
 				# @parameter error [Exception] Optional error that occurred during processing.
 				def close(error = nil)
-					@fiber = nil
-					@chunks = nil
-					
 					if body = @body
 						@body = nil
 						if body.respond_to?(:close)
@@ -141,12 +138,17 @@ module Protocol
 				# 
 				# @returns [String | Nil] The next chunk or nil if there are no more chunks.
 				def read
-					return nil if @chunks == false
+					return nil if @body.nil? or @chunks == false
 					
-					@chunks ||= @fiber = Fiber.new do |reader|
+					@chunks ||= Fiber.new do |reader|
+						fiber = Fiber.current
+						
 						@body.each do |chunk|
+							# The body may yield from a nested fiber, which must be the one to continue:
 							@chunks = Fiber.current
 							reader = reader.transfer(chunk)
+							@chunks = fiber
+							
 							nil
 						end
 					rescue Exception => error
@@ -177,16 +179,13 @@ module Protocol
 				
 				# Transfer to the body and wait for the next result.
 				def transfer
-					# The body could be closed by another fiber while waiting:
-					fiber = @fiber
-					
 					@chunks.transfer(Fiber.current)
 				rescue Exception => error
 					# Unlike `Fiber#resume`, an exception raised in the reader is not raised in the body, which would continue running and later transfer to a reader which is no longer waiting. Therefore, raise it in the body and wait for it to finish, which can also be interrupted:
 					begin
-						fiber.raise(error)
+						@chunks.raise(error)
 					rescue Exception => error
-						retry if fiber.alive?
+						retry if @chunks
 						
 						raise
 					end

@@ -57,6 +57,13 @@ describe Protocol::Rack::Body::Enumerable do
 			expect(body.read).to be == "World"
 		end
 		
+		it "returns nil after being closed partway through" do
+			expect(body.read).to be == "Hello"
+			body.close
+			
+			expect(body.read).to be_nil
+		end
+		
 		it "closes the wrapped body when closed partway through" do
 			closed = false
 			body = subject.new(Rack::BodyProxy.new(["Hello", " ", "World"]){closed = true}, 11)
