@@ -57,6 +57,20 @@ describe Protocol::Rack::Body::Enumerable do
 			expect(body.read).to be == "World"
 		end
 		
+		it "can't be read from a different thread partway through" do
+			expect(body.read).to be == "Hello"
+			
+			thread = Thread.new do
+				body.read
+			rescue FiberError => error
+				error
+			end
+			
+			expect(thread.join(1)&.value).to be_a(FiberError)
+		ensure
+			thread&.kill
+		end
+		
 		it "returns nil after being closed partway through" do
 			expect(body.read).to be == "Hello"
 			body.close

@@ -158,7 +158,19 @@ module Protocol
 						reader.transfer(error)
 					end
 					
-					result = transfer
+					interruption = nil
+					
+					begin
+						# Unlike `Fiber#resume`, an interruption of the reader is not raised in the body, which would continue running and later transfer to a reader which is no longer waiting. Therefore, raise it in the body, which can also be interrupted:
+						result = interruption ? @chunks.raise(interruption) : @chunks.transfer(Fiber.current)
+					rescue FiberError
+						# The fiber can't be used, e.g. it belongs to a different thread.
+						raise
+					rescue Exception => interruption
+						retry if @chunks
+						
+						raise
+					end
 					
 					# As with `Enumerator#next`, a `StopIteration` raised by the body ends this read.
 					return nil if result.is_a?(StopIteration)
@@ -172,22 +184,6 @@ module Protocol
 				# @returns [String] A string describing the body's class and length.
 				def inspect
 					"\#<#{self.class} length=#{@length.inspect} body=#{@body.class}>"
-				end
-				
-				private
-				
-				# Transfer to the body and wait for the next result.
-				def transfer
-					@chunks.transfer(Fiber.current)
-				rescue Exception => error
-					# Unlike `Fiber#resume`, an exception raised in the reader is not raised in the body, which would continue running and later transfer to a reader which is no longer waiting. Therefore, raise it in the body and wait for it to finish, which can also be interrupted:
-					begin
-						@chunks.raise(error)
-					rescue Exception => error
-						retry if @chunks
-						
-						raise
-					end
 				end
 			end
 		end
