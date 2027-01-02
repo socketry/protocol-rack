@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Released under the MIT License.
-# Copyright, 2022-2025, by Samuel Williams.
+# Copyright, 2022-2026, by Samuel Williams.
 
 require "sus/fixtures/console"
 
@@ -19,6 +19,16 @@ describe Protocol::Rack::Adapter do
 		expect(subject.parse_file(rackup_path)).to be_a(Proc)
 	end
 	
+	with "#close" do
+		it "can be closed" do
+			app = ->(env){[200, {}, []]}
+			adapter = subject.new(app)
+			
+			expect(adapter).to be(:respond_to?, :close)
+			expect(adapter.close).to be_nil
+		end
+	end
+	
 	with ".make_response" do
 		let(:env) {Rack::MockRequest.env_for("/")}
 		
@@ -29,6 +39,16 @@ describe Protocol::Rack::Adapter do
 			expect(status).to be == 200
 			expect(headers).to be == {}
 			expect(body.join).to be == "Hello World!"
+		end
+		
+		it "makes a Rack response from a bodyless HTTP response" do
+			response = Protocol::HTTP::Response[400]
+			status, headers, body = subject.make_response(env, response)
+			
+			expect(status).to be == 400
+			expect(headers).to be == {}
+			expect(body).to be == []
+			expect(body).to be(:frozen?)
 		end
 		
 		it "can make a streaming response" do

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Released under the MIT License.
-# Copyright, 2022-2025, by Samuel Williams.
+# Copyright, 2022-2026, by Samuel Williams.
 # Copyright, 2023, by Genki Takiuchi.
 
 require "protocol/rack/input"
@@ -174,6 +174,34 @@ describe Protocol::Rack::Input do
 		end
 	end
 	
+	with "body that fails to read" do
+		# e.g. the client closed the connection before sending the entire body:
+		let(:error) {EOFError.new("connection closed before expected length was read!")}
+		let(:body) do
+			failure = error
+			
+			Class.new(Protocol::HTTP::Body::Readable) do
+				define_method(:read) {raise failure}
+			end.new
+		end
+		
+		it "closes the body with the error" do
+			expect(body).to receive(:close).with(error)
+			
+			expect{input.read}.to raise_exception(EOFError)
+			
+			expect(input).to be(:closed?)
+		end
+		
+		it "closes the body when reading partial input" do
+			expect(body).to receive(:close).with(error)
+			
+			expect{input.read(3)}.to raise_exception(EOFError)
+			
+			expect(input).to be(:closed?)
+		end
+	end
+	
 	with "no body" do
 		let(:input) {subject.new(nil)}
 		
@@ -208,6 +236,18 @@ describe Protocol::Rack::Input do
 		end
 		
 		it "should be closed" do
+			expect(input).to be(:closed?)
+		end
+	end
+	
+	with "non-rewindable body" do
+		let(:body) {Protocol::HTTP::Body::Readable.new}
+		
+		it "does not report a successful rewind" do
+			expect(input.read).to be == ""
+			expect(input).to be(:closed?)
+			
+			expect(input.rewind).to be == false
 			expect(input).to be(:closed?)
 		end
 	end

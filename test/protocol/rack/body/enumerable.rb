@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Released under the MIT License.
-# Copyright, 2022-2025, by Samuel Williams.
+# Copyright, 2022-2026, by Samuel Williams.
 
 require "protocol/rack/body/enumerable"
 
@@ -19,6 +19,24 @@ describe Protocol::Rack::Body::Enumerable do
 		
 		it "should not be empty?" do
 			expect(body).not.to be(:empty?)
+		end
+	end
+	
+	with "#read" do
+		let(:body) {subject.new(["Hello", " ", "World"], 11)}
+		
+		it "returns chunks in order" do
+			expect(body.read).to be == "Hello"
+			expect(body.read).to be == " "
+			expect(body.read).to be == "World"
+			expect(body.read).to be_nil
+		end
+		
+		it "returns nil when exhausted" do
+			body.read
+			body.read
+			body.read
+			expect(body.read).to be_nil
 		end
 	end
 	
@@ -40,6 +58,16 @@ describe Protocol::Rack::Body::Enumerable do
 				end
 			end.to raise_exception(RuntimeError, message: be =~ /Bad Enumerable/)
 		end
+		
+		it "does not enumerate after being closed" do
+			body = subject.new(["Hello World"], 11)
+			body.close
+			
+			chunks = []
+			body.each{|chunk| chunks << chunk}
+			
+			expect(chunks).to be(:empty?)
+		end
 	end
 	
 	with "#call" do
@@ -57,6 +85,24 @@ describe Protocol::Rack::Body::Enumerable do
 			expect do
 				body.call(nil)
 			end.to raise_exception(RuntimeError, message: be =~ /Bad Callable/)
+		end
+	end
+	
+	with ".wrap" do
+		it "calls close on body proxy" do
+			closed = false
+			rack_body = Rack::BodyProxy.new(["Hello", "World"]) do
+				closed = true
+			end
+			
+			wrapped = subject.wrap(rack_body)
+			
+			# Consume the body
+			chunks = []
+			wrapped.each{|chunk| chunks << chunk}
+			
+			# The close callback should have been called
+			expect(closed).to be == true
 		end
 	end
 end

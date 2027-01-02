@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Released under the MIT License.
-# Copyright, 2022-2025, by Samuel Williams.
+# Copyright, 2022-2026, by Samuel Williams.
 # Copyright, 2023, by Genki Takiuchi.
 
 require "io/stream/readable"
@@ -60,10 +60,7 @@ module Protocol
 			#
 			# @returns [Boolean] Whether the body could be rewound.
 			def rewind
-				if @body and @body.respond_to?(:rewind)
-					# If the body is not rewindable, this will fail.
-					@body.rewind
-					
+				if @body&.rewind
 					@finished = false
 					@closed = false
 					
@@ -89,10 +86,19 @@ module Protocol
 				# No-op.
 			end
 			
-			def sysread(size, buffer = nil)
+			def sysread(size, buffer)
 				if @body
+					begin
+						chunk = @body.read
+					rescue => error
+						# The body can't be read to completion, so close it, otherwise the server will wait for it indefinitely:
+						self.close(error)
+						
+						raise
+					end
+					
 					# User's may forget to call #close...
-					if chunk = @body.read
+					if chunk
 						# If the user reads exactly the content length, we close the stream automatically:
 						# https://github.com/socketry/async-http/issues/183
 						if @body.empty?
@@ -100,13 +106,8 @@ module Protocol
 							@closed = true
 						end
 						
-						if buffer
-							# If a buffer is provided, we copy the chunk into it:
-							buffer.replace(chunk)
-						else
-							# Otherwise we return the chunk directly:
-							buffer = chunk
-						end
+						# The buffer is always provided, and we replace its contents:
+						buffer.replace(chunk)
 						
 						return buffer
 					else

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Released under the MIT License.
-# Copyright, 2022-2025, by Samuel Williams.
+# Copyright, 2022-2026, by Samuel Williams.
 # Copyright, 2025, by Francisco Mejia.
 
 require "console"
@@ -117,9 +117,9 @@ module Protocol
 				# Handles protocol upgrades and streaming responses.
 				# Unlike Rack 2, this adapter forces streaming responses by converting the body to a callable.
 				# 
-				# @parameter env [Hash] The rack environment.
+				# @parameter env [Hash] The Rack environment.
 				# @parameter response [Protocol::HTTP::Response] The HTTP response.
-				# @returns [Tuple(Integer, Hash, Object)] The Rack 3 response tuple [status, headers, body].
+				# @returns [Tuple(Integer, Hash, Object)] The Rack 3 response tuple `[status, headers, body]`.
 				def self.make_response(env, response)
 					# These interfaces should be largely compatible:
 					headers = response.headers.to_h
@@ -131,7 +131,7 @@ module Protocol
 						body = body.method(:call)
 					end
 					
-					[response.status, headers, body]
+					[response.status, headers, body || EMPTY_BODY]
 				end
 			end
 		end

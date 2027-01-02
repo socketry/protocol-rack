@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Released under the MIT License.
-# Copyright, 2022-2025, by Samuel Williams.
+# Copyright, 2022-2026, by Samuel Williams.
 
 require "protocol/rack/adapter/rack2"
 
@@ -59,7 +59,7 @@ describe Protocol::Rack::Adapter::Rack2 do
 				let(:app) {->(env){[200, {}, body]}}
 				
 				it "should not modify partial responses" do
-					expect(response.body).to be_a(Protocol::Rack::Body::Enumerable)
+					expect(response.body).to be_a(Protocol::HTTP::Body::Buffered)
 				end
 			end
 		end
@@ -78,7 +78,7 @@ describe Protocol::Rack::Adapter::Rack2 do
 				let(:app) {->(env){[200, {}, ["Hello"]]}}
 				
 				it "handles array response correctly" do
-					expect(response.body).to be_a(Protocol::Rack::Body::Enumerable)
+					expect(response.body).to be_a(Protocol::HTTP::Body::Buffered)
 				end
 			end
 		end
