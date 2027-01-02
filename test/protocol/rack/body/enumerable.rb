@@ -3,6 +3,7 @@
 # Released under the MIT License.
 # Copyright, 2022-2026, by Samuel Williams.
 
+require "timeout"
 require "protocol/rack/body/enumerable"
 
 require "sus/fixtures/async/scheduler_context"
@@ -250,6 +251,52 @@ describe Protocol::Rack::Body::Enumerable do
 				expect(body.read).to be_nil
 			end
 			
+			it "interrupts the body after a nested fiber has finished" do
+				events = self.events
+				body = body_for do |&block|
+					Fiber.new{block.call("Hello")}.resume
+					sleep
+				ensure
+					events << :ensure
+				end
+				
+				expect(body.read).to be == "Hello"
+				expect{Async::Task.current.with_timeout(0.01){body.read}}.to raise_exception(Async::TimeoutError)
+				expect(events).to be == [:ensure]
+			end
+			
+			it "interrupts the body with a fiber error" do
+				events = self.events
+				body = body_for do |&block|
+					block.call("Hello")
+					sleep
+				ensure
+					events << :ensure
+				end
+				
+				expect(body.read).to be == "Hello"
+				expect{Async::Task.current.with_timeout(0.01, FiberError){body.read}}.to raise_exception(FiberError)
+				expect(events).to be == [:ensure]
+			end
+			
+			it "does not prevent the thread from being killed" do
+				body = body_for do |&block|
+					block.call("Hello")
+					sleep
+				end
+				
+				thread = Thread.new do
+					2.times{body.read}
+					:finished
+				end
+				
+				Thread.pass until thread.stop?
+				thread.kill
+				
+				expect(thread.join(1)).to be == thread
+				expect(thread.value).to be_nil
+			end
+			
 			it "can continue if the body handles the interruption" do
 				body = body_for do |&block|
 					block.call("Hello")
@@ -261,6 +308,83 @@ describe Protocol::Rack::Body::Enumerable do
 				expect(body.read).to be == "Hello"
 				expect(Async::Task.current.with_timeout(0.01){body.read}).to be == "World"
 				expect(body.read).to be_nil
+			end
+		end
+		
+		with "a body that continues without a reader" do
+			include Sus::Fixtures::Async::SchedulerContext
+			
+			def body_for(&block)
+				subject.new(Class.new{define_method(:each, &block)}.new, nil)
+			end
+			
+			# The reader is doing something else, e.g. writing to a slow client, and must not be resumed by the body.
+			def busy(duration = 0.02)
+				clock = Process::CLOCK_MONOTONIC
+				start = Process.clock_gettime(clock)
+				sleep(duration)
+				
+				expect(Process.clock_gettime(clock) - start).to be >= duration
+			end
+			
+			it "buffers chunks from several tasks" do
+				body = body_for do |&block|
+					2.times.map do |index|
+						Async do
+							sleep(0.001 * index)
+							block.call("Hello")
+							block.call("World")
+						end
+					end.each(&:wait)
+				end
+				
+				chunks = [body.read]
+				busy
+				
+				while chunk = body.read
+					chunks << chunk
+				end
+				
+				expect(chunks.sort).to be == ["Hello", "Hello", "World", "World"]
+			end
+			
+			it "raises an error from the body in the next read" do
+				body = body_for do |&block|
+					Timeout.timeout(0.001){block.call("Hello")}
+				end
+				
+				expect(body.read).to be == "Hello"
+				busy
+				
+				expect{body.read}.to raise_exception(Timeout::Error)
+				expect(body.read).to be_nil
+			end
+			
+			it "returns buffered chunks before raising an error" do
+				body = body_for do |&block|
+					Timeout.timeout(0.001){block.call("Hello")}
+				rescue Timeout::Error
+					block.call("World")
+					raise "Failed!"
+				end
+				
+				expect(body.read).to be == "Hello"
+				busy
+				
+				expect(body.read).to be == "World"
+				expect{body.read}.to raise_exception(RuntimeError, message: be =~ /Failed!/)
+			end
+			
+			it "can't be read by several tasks at once" do
+				body = body_for do |&block|
+					sleep(0.01)
+					block.call("Hello")
+				end
+				
+				reader = Async{body.read}
+				
+				expect{body.read}.to raise_exception(FiberError, message: be =~ /already being read/)
+				expect(reader.wait).to be == "Hello"
 			end
 		end
 		

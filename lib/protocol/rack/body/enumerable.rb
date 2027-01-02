@@ -54,8 +54,17 @@ module Protocol
 					@length = length
 					@body = body
 					
-					# The fiber to continue for the next chunk, `nil` before the body is enumerated, or `false` after it is finished or fails, as it can't be enumerated again.
-					@chunks = nil
+					# Chunks which have been produced but not yet read. There is usually at most one, but there is no limit if the body continues without a reader, e.g. several tasks yielding chunks.
+					@chunks = []
+					
+					# The error raised by the body, if any.
+					@error = nil
+					
+					# The fiber to continue for the next chunk, `nil` before the body is enumerated, or `false` after it is finished.
+					@fiber = nil
+					
+					# The fiber which is waiting for the next chunk, if any.
+					@reader = nil
 				end
 				
 				# @attribute [Object] The wrapped Rack response body.
@@ -132,51 +141,23 @@ module Protocol
 				# Read the next chunk from the response body.
 				# Returns nil when there are no more chunks.
 				# 
-				# The body is enumerated in a fiber of its own, and each chunk is transferred back to the reader. Unlike `Enumerator#next`, which relies on `Fiber.yield`, this also returns chunks the body yields from inside a fiber it created.
+				# The body is enumerated in a fiber of its own, which adds chunks to a buffer. Unlike `Enumerator#next`, which relies on `Fiber.yield`, this includes chunks the body yields from inside a fiber it created.
 				# 
 				# If the reader is interrupted while waiting for the body, e.g. the task is stopped, the body is interrupted too.
 				# 
 				# @returns [String | Nil] The next chunk or nil if there are no more chunks.
 				def read
-					return nil if @body.nil? or @chunks == false
+					raise FiberError, "The body is already being read!" if @reader
+					return nil if @body.nil?
 					
-					@chunks ||= Fiber.new do |reader|
-						fiber = Fiber.current
-						
-						@body.each do |chunk|
-							# The body may yield from a nested fiber, which must be the one to continue:
-							@chunks = Fiber.current
-							reader = reader.transfer(chunk)
-							@chunks = fiber
-							
-							nil
-						end
-					rescue Exception => error
-						# Raised in the reader below.
-					ensure
-						@chunks = false
-						reader.transfer(error)
+					wait if @chunks.empty? and @fiber != false
+					
+					return @chunks.shift unless @chunks.empty?
+					
+					if error = @error
+						@error = nil
+						raise error
 					end
-					
-					interruption = nil
-					
-					begin
-						# Unlike `Fiber#resume`, an interruption of the reader is not raised in the body, which would continue running and later transfer to a reader which is no longer waiting. Therefore, raise it in the body, which can also be interrupted:
-						result = interruption ? @chunks.raise(interruption) : @chunks.transfer(Fiber.current)
-					rescue FiberError
-						# The fiber can't be used, e.g. it belongs to a different thread.
-						raise
-					rescue Exception => interruption
-						retry if @chunks
-						
-						raise
-					end
-					
-					# As with `Enumerator#next`, a `StopIteration` raised by the body ends this read.
-					return nil if result.is_a?(StopIteration)
-					raise result if result.is_a?(Exception)
-					
-					return result
 				end
 				
 				# Get a string representation of the body.
@@ -184,6 +165,63 @@ module Protocol
 				# @returns [String] A string describing the body's class and length.
 				def inspect
 					"\#<#{self.class} length=#{@length.inspect} body=#{@body.class}>"
+				end
+				
+				private
+				
+				# Continue the body, and wait for it to produce a chunk or finish.
+				def wait
+					@fiber ||= Fiber.new do
+						enumerate
+						
+						# This can't be in an `ensure` block, otherwise it would cancel `Thread#kill`.
+						@reader&.transfer
+					end
+					
+					@reader = Fiber.current
+					@fiber.transfer
+				rescue Exception => interruption
+					raise unless @fiber
+					
+					# Unlike `Fiber#resume`, an interruption of the reader is not raised in the body, so do that explicitly:
+					begin
+						@fiber.raise(interruption)
+					rescue FiberError
+						# The body can't be interrupted, e.g. it has not started or belongs to a different thread.
+						raise interruption
+					rescue Exception => interruption
+						@fiber ? retry : raise
+					end
+				ensure
+					@reader = nil
+				end
+				
+				def enumerate
+					fiber = Fiber.current
+					
+					@body.each do |chunk|
+						@chunks << chunk
+						
+						# The body may be running without a reader, e.g. it was resumed by a timeout, in which case the chunk is buffered:
+						if @reader
+							# The body may yield from a nested fiber, which must be the one to continue:
+							@fiber = Fiber.current
+							
+							begin
+								@reader.transfer
+							ensure
+								@fiber &&= fiber
+							end
+						end
+						
+						nil
+					end
+				rescue StopIteration
+					# As with `Enumerator#next`, this is the end of the body.
+				rescue Exception => error
+					@error = error
+				ensure
+					@fiber = false
 				end
 			end
 		end
