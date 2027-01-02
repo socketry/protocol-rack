@@ -225,6 +225,17 @@ describe Protocol::Rack::Body::Enumerable do
 				expect(events).to be == [:ensure]
 			end
 			
+			it "does not enumerate the body again after the interruption" do
+				body = body_for do |&block|
+					block.call("Hello")
+					sleep
+				end
+				
+				expect(body.read).to be == "Hello"
+				expect{Async::Task.current.with_timeout(0.01){body.read}}.to raise_exception(Async::TimeoutError)
+				expect(body.read).to be_nil
+			end
+			
 			it "can continue if the body handles the interruption" do
 				body = body_for do |&block|
 					block.call("Hello")
