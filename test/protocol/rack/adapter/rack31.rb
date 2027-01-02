@@ -112,5 +112,14 @@ end
 			expect(env).to have_keys("SERVER_NAME" => be == "[::1]")
 			expect(env).not.to have_keys("SERVER_PORT")
 		end
+		
+		["example.com", "[::1]"].each do |host|
+			it "does not set a server port for an authority with an empty port", unique: host do
+				env = environment_for("#{host}:")
+				
+				expect(env).to have_keys("SERVER_NAME" => be == host)
+				expect(env).not.to have_keys("SERVER_PORT")
+			end
+		end
 	end
 end

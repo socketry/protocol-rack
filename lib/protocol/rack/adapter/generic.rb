@@ -19,6 +19,10 @@ module Protocol
 				EMPTY_BODY = [].freeze
 				private_constant :EMPTY_BODY
 				
+				# Matches the colon before the port, but not the colons within an IPv6 address, e.g. `[::1]:9292`.
+				PORT_SEPARATOR = /:(?=\d*\z)/
+				private_constant :PORT_SEPARATOR
+				
 				# Creates a new adapter instance for the given Rack application.
 				# Wraps the adapter in a {Rewindable} instance to ensure request body can be read multiple times, which is required for Rack < 3.
 				# 
@@ -143,18 +147,6 @@ module Protocol
 				# 
 				# @parameter request [Protocol::HTTP::Request] The incoming request.
 				# @returns [Hash] The base environment hash.
-				# Split an authority into the server name and port. An IPv6 address is enclosed in brackets and contains colons, so splitting on the first colon is not sufficient.
-				#
-				# @parameter authority [String | Nil] The authority, e.g. `example.com:80` or `[::1]:80`.
-				# @returns [Array(String | Nil, String | Nil)] The server name and port.
-				def split_authority(authority)
-					if match = /\A(\[[^\]]*\])(?::(.*))?\z/.match(authority)
-						return match.captures
-					end
-					
-					(authority || "").split(":", 2)
-				end
-				
 				def make_environment(request)
 					{
 						request: request
