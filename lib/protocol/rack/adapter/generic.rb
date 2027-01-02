@@ -19,6 +19,10 @@ module Protocol
 				EMPTY_BODY = [].freeze
 				private_constant :EMPTY_BODY
 				
+				# Matches the colon before the port, but not the colons within an IPv6 address, e.g. `[::1]:9292`.
+				PORT_SEPARATOR = /:(?=\d*\z)/
+				private_constant :PORT_SEPARATOR
+				
 				# Creates a new adapter instance for the given Rack application.
 				# Wraps the adapter in a {Rewindable} instance to ensure request body can be read multiple times, which is required for Rack < 3.
 				# 

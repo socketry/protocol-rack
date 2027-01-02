@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+  - Fix `SERVER_NAME` and `SERVER_PORT` for an IPv6 authority such as `[::1]:9292`, which were `[` and `:1]:9292`. An empty port, e.g. `example.com:`, no longer sets `SERVER_PORT`.
   - Clarify that the Rack `env` includes any request trailers received before it is constructed, e.g. over HTTP/2 when the entire request arrives at once, but not trailers which arrive later. Received trailers are not distinguished from headers, since a field means the same thing wherever it appears in the message. The v0.21.0 release note saying that trailers are ignored was only accurate for trailers which arrive later, and the `env` is now constructed from `request.headers` rather than `request.headers.header`, which only excludes trailers for messages being sent. No behaviour change.
   - Return an empty Rack body, rather than `nil`, when converting a `Protocol::HTTP::Response` without a body using `Protocol::Rack::Adapter.make_response`.
 
