@@ -131,7 +131,7 @@ module Protocol
 						body = body.method(:call)
 					end
 					
-					[response.status, headers, body]
+					[response.status, headers, body || EMPTY_BODY]
 				end
 			end
 		end
